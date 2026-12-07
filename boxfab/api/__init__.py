@@ -22,6 +22,7 @@ from boxfab.api.metadata import default_headers
 from boxfab.connection_config import ConnectionConfig, ProxyTypes
 from boxfab.exceptions import (
     AuthenticationException,
+    GuestUnresponsiveException,
     InvalidArgumentException,
     RateLimitException,
     ServiceBusyException,
@@ -199,6 +200,11 @@ def handle_api_exception(
         body = {}
 
     message = body["message"] if "message" in body else None
+    if body.get("error_code") == GuestUnresponsiveException.code:
+        return GuestUnresponsiveException(
+            f'{message}. Resume the sandbox with on_resume="reboot".'
+        ).with_traceback(stack_trace)
+
     if message is None and e.status_code not in (401, 429, 503):
         err = default_exception_class(f"{e.status_code}: {e.content}").with_traceback(
             stack_trace
@@ -240,15 +246,31 @@ class ApiClient(AuthenticatedClient):
     ):
         self._proxy = config.proxy
 
-        if config.api_key is None:
+        # An `Authorization` header (e.g. an OAuth access token passed through
+        # `api_headers`) authenticates the request in place of an API key.
+        authorization = next(
+            (
+                (name, value)
+                for name, value in (config.headers or {}).items()
+                if name.lower() == "authorization"
+            ),
+            None,
+        )
+
+        # Like the JS SDK, an empty BOXFAB_API_KEY counts as unset.
+        if config.api_key:
+            token = config.api_key
+            auth_header_name = "X-API-KEY"
+        elif authorization is not None:
+            # The generated client always writes `token` to `auth_header_name`;
+            # point it at the caller's own header so it isn't sent twice.
+            auth_header_name, token = authorization
+        else:
             raise AuthenticationException(
                 "API key is required, get one from your BoxFab administrator (keys are shown at https://dashboard.us-west.boxfab.io). "
                 "You can either set the environment variable `BOXFAB_API_KEY` "
                 'or you can pass it directly to the method like api_key="e2b_..."',
             )
-
-        token = config.api_key
-        auth_header_name = "X-API-KEY"
         prefix = ""
 
         self._logger = config.logger

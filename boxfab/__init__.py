@@ -44,6 +44,7 @@ from .exceptions import (
     GitUpstreamException,
     BuildException,
     FileUploadException,
+    GuestUnresponsiveException,
     InvalidArgumentException,
     NotEnoughSpaceException,
     NotFoundException,
@@ -159,11 +160,14 @@ from .template.types import (
     CopyItem,
     TemplateBuildStatus,
     TemplateBuildStatusResponse,
+    TemplateInfo,
     TemplateTag,
     TemplateTagInfo,
 )
 from .template_async.main import AsyncTemplate
+from .template_async.paginator import AsyncTemplatePaginator
 from .template_sync.main import Template
+from .template_sync.paginator import TemplatePaginator
 
 from .volume.volume_sync import Volume
 from .volume.volume_async import AsyncVolume
@@ -210,6 +214,7 @@ __all__ = [
     "DockerfileSyntaxError",
     "BuildException",
     "FileUploadException",
+    "GuestUnresponsiveException",
     "RateLimitException",
     "VolumeException",
     "VolumeNotFoundException",
@@ -302,6 +307,9 @@ __all__ = [
     "BuildStatusReason",
     "TemplateBuildStatus",
     "TemplateBuildStatusResponse",
+    "TemplateInfo",
+    "TemplatePaginator",
+    "AsyncTemplatePaginator",
     "TemplateTag",
     "TemplateTagInfo",
     "ReadyCmd",

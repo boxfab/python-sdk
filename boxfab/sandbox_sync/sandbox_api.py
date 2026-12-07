@@ -6,7 +6,6 @@ from packaging.version import Version
 from boxfab.api import (
     SandboxCreateResponse,
     api_exception_from_code,
-    encode_path_param,
     handle_api_exception,
 )
 from boxfab.api.client.api.sandboxes import (
@@ -21,7 +20,6 @@ from boxfab.api.client.api.sandboxes import (
     post_sandboxes_sandbox_id_timeout,
     put_sandboxes_sandbox_id_network,
 )
-from boxfab.api.client.api.templates import delete_templates_template_id
 from boxfab.api.client.models import (
     ConnectSandboxV2,
     Error,
@@ -65,6 +63,7 @@ from boxfab.sandbox.sandbox_api import (
     to_sandbox_create_response,
     validate_fork_count,
 )
+from boxfab.template_sync.build_api import delete_template
 from boxfab.sandbox_sync.paginator import SandboxPaginator, get_api_client
 
 
@@ -222,6 +221,7 @@ class SandboxApi(SandboxBase):
         volume_mounts: Optional[List[SandboxVolumeMountAPI]] = None,
         logger: Optional[logging.Logger] = None,
         idempotency_key: Optional[str] = None,
+        cpu_count: Optional[int] = None,
         **opts: Unpack[ApiParams],
     ) -> SandboxCreateResponse:
         key = resolve_idempotency_key(idempotency_key)
@@ -241,6 +241,7 @@ class SandboxApi(SandboxBase):
             auto_resume=lifecycle_body.auto_resume,
             metadata=metadata or {},
             timeout=timeout if timeout is not None else UNSET,
+            cpu_count=cpu_count if cpu_count is not None else UNSET,
             env_vars=env_vars or {},
             mcp=cast(Any, mcp) or UNSET,
             allow_internet_access=(
@@ -469,19 +470,7 @@ class SandboxApi(SandboxBase):
     ) -> bool:
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = delete_templates_template_id.sync_detailed(
-            encode_path_param(snapshot_id),
-            client=api_client,
-        )
-
-        if res.status_code == 404:
-            return False
-
-        if res.status_code >= 300:
-            raise handle_api_exception(res)
-
-        return True
+        return delete_template(get_api_client(config), snapshot_id)
 
     @classmethod
     def _cls_pause(
@@ -490,8 +479,11 @@ class SandboxApi(SandboxBase):
         keep_memory: Optional[bool] = None,
         *,
         mode: Optional[SnapshotMode] = None,
+        strict: bool = False,
         **opts: Unpack[ApiParams],
     ) -> bool:
+        memory = resolve_snapshot_memory("mode", mode, keep_memory)
+
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
@@ -499,7 +491,8 @@ class SandboxApi(SandboxBase):
             sandbox_id,
             client=api_client,
             body=SandboxPauseRequest(
-                memory=resolve_snapshot_memory("mode", mode, keep_memory)
+                memory=memory,
+                require_healthy_guest=True if strict else UNSET,
             ),
         )
 
