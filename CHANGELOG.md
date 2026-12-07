@@ -2,6 +2,27 @@
 
 Upstream E2B changes are in `CHANGELOG-E2B.md`.
 
+## 0.1.0a5 (2026-12-06)
+
+- Generated from E2B Python SDK 2.64.0 (commit `607e4a6d6fca`, was 2.62.0), see `UPSTREAM.md`
+  and `CHANGELOG-E2B.md`. Dependencies and their ranges are unchanged (the same as upstream's).
+- `files.read` downloads over HTTP/1.1 regardless of `http_version`, which fixes random failures
+  for files over about 500 KB (2.62.1); template builds hash `copy()` files in 1 MB chunks.
+- `pause(strict=True)` refuses a pause while the sandbox's guest agent does not respond; sandbox
+  info has `envd_unresponsive_at_pause` (2.63.0).
+- Resizable templates (`max_cpu_count` at build, `cpu_count` per sandbox), a `shell` option for
+  `commands.run`, an `Authorization` header in `api_headers` in place of an API key (upstream
+  OAuth support; BoxFab uses API keys via `BOXFAB_API_KEY`), and `Template.list()` /
+  `Template.delete()` (2.64.0).
+- `boxfab-code-interpreter`: docstrings of `Result`, `Logs` and `OutputMessage` regenerated from
+  `e2b-code-interpreter` 2.11.10 (no code change; no new release needed). `boxfab-desktop`:
+  unchanged.
+- Verified live against `us-west.boxfab.dev`: `integration/test_live.py` (13/13) plus
+  `Template.list()`, `commands.run` (`shell`, `retain_output=False`), 1 MiB streaming `files.write`
+  and HTTP/1.1 `files.read` (`bytes` and `stream`), and `pause(strict=True)` / resume. Not
+  live-tested here: `Template.delete()`, resizable template builds (`max_cpu_count` / `cpu_count`),
+  and `on_resume="reboot"`.
+
 ## 0.1.0a4 (2026-11-16)
 
 - Default domain `us-west.boxfab.dev`: BoxFab's first region. `boxfab.io` (the previous default)

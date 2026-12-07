@@ -9,11 +9,12 @@ affiliated with or endorsed by E2B.
 
 - Repository: https://github.com/e2b-dev/E2B
 - Path: `packages/python-sdk`
-- Release: `e2b` 2.62.0 (tag `@e2b/python-sdk@2.62.0`)
-- Commit: `3a904178b2f1d1c40fd2ba1c2ad9a10f43896bf1`
+- Release: `e2b` 2.64.0 (tag `@e2b/python-sdk@2.64.0`)
+- Commit: `607e4a6d6fca19ad49c090b40a6db0853165af2a`
 
-2.62.0 was the newest release when this fork was made, and the exact version our deployment's
-benchmarks and smoke tests already run against unmodified, so it carried the least risk.
+The fork was made from 2.62.0 (commit `3a904178b2f1`), the newest release then and the exact
+version our deployment's benchmarks and smoke tests already ran against unmodified. 0.1.0a5 moved
+to 2.64.0, the newest release on 2026-11-24.
 
 ## How the code is produced
 
@@ -78,7 +79,7 @@ The desktop sandbox template itself is in [boxfab/desktop](https://github.com/bo
 ## Code interpreter package (`code-interpreter/`, `boxfab-code-interpreter`)
 
 Generated in the same sync run, from the same monorepo commit, by `scripts/sync_code_interpreter.py`:
-`packages/code-interpreter-python` (`e2b-code-interpreter` 2.11.6 at that commit) →
+`packages/code-interpreter-python` (`e2b-code-interpreter` 2.11.10 at that commit) →
 `code-interpreter/boxfab_code_interpreter`, `code-interpreter/tests`, `code-interpreter/pytest.ini`,
 `code-interpreter/CHANGELOG-E2B.md`, and `code-interpreter/README.md` (our introduction and footer
 from `overlay/code-interpreter/`, upstream's README sections 3 and 4 in between).
@@ -98,6 +99,30 @@ Jupyter port `49999`, and the `E2b-Sandbox-Port` / `E2B-Traffic-Access-Token` re
 
 Verified against BoxFab (2026-11-13): upstream's tests, renamed, 83/83 passed against
 `code-interpreter-v1`; Python, JavaScript, TypeScript, R, Java and Bash run.
+
+### Known upstream issues (not changed here)
+
+- **`OutputMessage.timestamp` type annotation mismatch**: `OutputMessage.timestamp` is annotated as
+  `int` (Unix epoch in nanoseconds), whereas the `code-interpreter-v1` server serializes a Python
+  `datetime` as an ISO-8601 UTC string (e.g. `"2026-12-07T05:19:21.089371+00:00"`), which
+  `_parse_output` passes through unchanged (`str` at runtime).
+
+## Verification (2026-12-06, `e2b` 2.64.0)
+
+- Offline: 508 core unit and config tests (`tests/test_*.py` and `tests_boxfab`), 35
+  `boxfab-code-interpreter` and 13 `boxfab-desktop` offline tests pass; `ruff check` and
+  `ruff format --check` pass.
+- Distribution: `uv build`, `scripts/check_dist.py` and `scripts/check_release_tag.py` pass.
+- Live against `us-west.boxfab.dev` (built `boxfab` 0.1.0a5 wheel in a clean venv):
+  `integration/test_live.py` 13/13 pass; targeted checks pass for `Template.list()`,
+  `commands.run` (`shell`, `retain_output=False`), 1 MiB streaming `files.write` and HTTP/1.1
+  `files.read` (`bytes` and `stream`), and `pause(strict=True)` / resume
+  (`envd_unresponsive_at_pause=None` on healthy pause). Not live-tested here: `Template.delete()`,
+  resizable template builds (`max_cpu_count` / `cpu_count`), `on_resume="reboot"`, and unmodified
+  `e2b` 2.64.0 (covered by the `Live tests` workflow after merge).
+- Live check against `code-interpreter-v1` (`boxfab-code-interpreter` 0.1.0a2 built with `boxfab`
+  0.1.0a5): stdout/stderr streaming passes; confirmed `OutputMessage.timestamp` is an ISO-8601
+  `str` at runtime (documented above).
 
 ## Verification (2026-11-01)
 

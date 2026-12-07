@@ -1,6 +1,6 @@
 [project]
 name = "boxfab"
-version = "0.1.0a4"
+version = "0.1.0a5"
 description = "Python SDK for BoxFab, an agent execution cloud of Firecracker sandboxes"
 authors = [{ name = "ContextFab, Inc." }]
 license = "MIT"
@@ -16,7 +16,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Typing :: Typed",
 ]
-# Same runtime dependencies and ranges as upstream e2b 2.62.0 (see UPSTREAM.md).
+# Same runtime dependencies and ranges as upstream e2b 2.64.0 (see UPSTREAM.md).
 dependencies = [
     "python-dateutil>=2.8.2",
     "wcmatch>=10.1,<12",

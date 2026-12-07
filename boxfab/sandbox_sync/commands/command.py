@@ -7,6 +7,7 @@ from typing import (
     List,
     Literal,
     Optional,
+    Sequence,
     Union,
     overload,
 )
@@ -34,10 +35,10 @@ from boxfab.envd.utils import (
 )
 from boxfab.envd.client_sync import as_stream, create_rpc_client
 from boxfab.envd.versions import ENVD_COMMANDS_STDIN, ENVD_ENVD_CLOSE
-from boxfab.exceptions import InvalidArgumentException, SandboxException
-from boxfab.sandbox.commands.main import ProcessInfo
+from boxfab.exceptions import SandboxException
+from boxfab.sandbox.commands.main import ProcessInfo, shell_command
 from boxfab.sandbox.commands.command_handle import CommandResult
-from boxfab.sandbox.commands.stream_input import stream_input_data, stream_input_start
+from boxfab.sandbox.commands.stream_input import stream_input_sync
 from boxfab.sandbox_sync.commands.command_handle import CommandHandle
 
 
@@ -180,24 +181,7 @@ class Commands:
         :raises InvalidArgumentException: If ``data`` is a single ``str`` or
             ``bytes`` value instead of an iterable of chunks.
         """
-        if isinstance(data, (str, bytes, bytearray, memoryview)):
-            raise InvalidArgumentException(
-                "`data` must be an iterable of str or bytes chunks, not a single "
-                "chunk; wrap it in a list, e.g. `stream_input(pid, [data])`."
-            )
-
-        def requests() -> Generator[process_pb.StreamInputRequest, None, None]:
-            yield stream_input_start(pid)
-            for item in data:
-                yield stream_input_data("stdin", item)
-
-        try:
-            self._rpc.stream_input(
-                requests(),
-                timeout_ms=timeout_to_ms(timeout),
-            )
-        except Exception as error:
-            raise handle_rpc_exception_with_health(error, self._check_health)
+        stream_input_sync(self._rpc, pid, "stdin", data, timeout, self._check_health)
 
     def close_stdin(
         self,
@@ -245,6 +229,7 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: Literal[False],
+        shell: Optional[Sequence[str]] = None,
     ) -> CommandResult[None]:
         """
         Start a new command and wait until it finishes executing.
@@ -260,6 +245,7 @@ class Commands:
         :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
         :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
         :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result. Use `on_stdout`/`on_stderr` to consume the output instead
+        :param shell: Shell used to run the command, as the executable followed by its arguments. The command is passed as the last argument, e.g. `["/bin/sh", "-c"]` runs `/bin/sh -c <cmd>`. Defaults to `["/bin/bash", "-l", "-c"]`. Raises :class:`InvalidArgumentException` if `shell` is not a sequence (or is a string), is empty, or its first element is empty
 
         :return: `CommandResult` result of the command execution
         """
@@ -280,6 +266,7 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: Literal[True] = True,
+        shell: Optional[Sequence[str]] = None,
     ) -> CommandResult:
         """
         Start a new command and wait until it finishes executing.
@@ -295,6 +282,7 @@ class Commands:
         :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
         :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
         :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result. Use `on_stdout`/`on_stderr` to consume the output instead
+        :param shell: Shell used to run the command, as the executable followed by its arguments. The command is passed as the last argument, e.g. `["/bin/sh", "-c"]` runs `/bin/sh -c <cmd>`. Defaults to `["/bin/bash", "-l", "-c"]`. Raises :class:`InvalidArgumentException` if `shell` is not a sequence (or is a string), is empty, or its first element is empty
 
         :return: `CommandResult` result of the command execution
         """
@@ -315,6 +303,7 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: bool,
+        shell: Optional[Sequence[str]] = None,
     ) -> CommandResult[Optional[str]]: ...
 
     @overload
@@ -332,6 +321,7 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: Literal[False],
+        shell: Optional[Sequence[str]] = None,
     ) -> CommandHandle[None]:
         """
         Start a new command and return a handle to interact with it.
@@ -345,6 +335,7 @@ class Commands:
         :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
         :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
         :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result. Use `on_stdout`/`on_stderr` to consume the output instead
+        :param shell: Shell used to run the command, as the executable followed by its arguments. The command is passed as the last argument, e.g. `["/bin/sh", "-c"]` runs `/bin/sh -c <cmd>`. Defaults to `["/bin/bash", "-l", "-c"]`. Raises :class:`InvalidArgumentException` if `shell` is not a sequence (or is a string), is empty, or its first element is empty
 
         :return: `CommandHandle` handle to interact with the running command
         """
@@ -365,6 +356,7 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: Literal[True] = True,
+        shell: Optional[Sequence[str]] = None,
     ) -> CommandHandle:
         """
         Start a new command and return a handle to interact with it.
@@ -378,6 +370,7 @@ class Commands:
         :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
         :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
         :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result. Use `on_stdout`/`on_stderr` to consume the output instead
+        :param shell: Shell used to run the command, as the executable followed by its arguments. The command is passed as the last argument, e.g. `["/bin/sh", "-c"]` runs `/bin/sh -c <cmd>`. Defaults to `["/bin/bash", "-l", "-c"]`. Raises :class:`InvalidArgumentException` if `shell` is not a sequence (or is a string), is empty, or its first element is empty
 
         :return: `CommandHandle` handle to interact with the running command
         """
@@ -398,6 +391,7 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: bool,
+        shell: Optional[Sequence[str]] = None,
     ) -> CommandHandle[Optional[str]]: ...
 
     def run(
@@ -414,6 +408,7 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: bool = True,
+        shell: Optional[Sequence[str]] = None,
     ):
         # Check version for stdin support
         if stdin is False and self._envd_version < ENVD_COMMANDS_STDIN:
@@ -434,6 +429,7 @@ class Commands:
             timeout,
             request_timeout,
             retain_output,
+            shell,
         )
 
         return (
@@ -455,14 +451,16 @@ class Commands:
         timeout: Optional[float],
         request_timeout: Optional[float],
         retain_output: bool,
+        shell: Optional[Sequence[str]],
     ):
+        executable, args = shell_command(shell, cmd)
         events = as_stream(
             self._rpc.start(
                 process_pb.StartRequest(
                     process=process_pb.ProcessConfig(
-                        cmd="/bin/bash",
+                        cmd=executable,
                         envs=envs,
-                        args=["-l", "-c", cmd],
+                        args=args,
                         cwd=cwd,
                     ),
                     stdin=stdin,
