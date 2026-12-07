@@ -24,7 +24,7 @@ concurrency:
 env:
   UV_VERSION: "0.11.32"
   # The E2B SDK version the README says works with BoxFab; the live-e2b job checks that claim.
-  E2B_SDK_VERSION: "2.62.0"
+  E2B_SDK_VERSION: "2.64.0"
 
 jobs:
   live:
@@ -45,7 +45,7 @@ jobs:
           SDK: boxfab
           BOXFAB_API_KEY: ${{ secrets.BOXFAB_API_KEY }}
           BOXFAB_DOMAIN: ${{ inputs.domain }}
-          LIVE_MAX_CONCURRENT: "5"
+          LIVE_MAX_CONCURRENT: "4"
         run: |
           [ -n "$BOXFAB_API_KEY" ] || { echo "BOXFAB_API_KEY is not set in the live environment"; exit 1; }
           [ -n "$BOXFAB_DOMAIN" ] || unset BOXFAB_DOMAIN
@@ -58,6 +58,7 @@ jobs:
   # Runs after the BoxFab job, so the two never add up against the team's concurrency limit.
   live-e2b:
     needs: live
+    if: ${{ !cancelled() }}  # run even when an earlier job failed
     runs-on: ubuntu-latest
     environment: live
     timeout-minutes: 20
@@ -75,7 +76,7 @@ jobs:
           E2B_API_KEY: ${{ secrets.BOXFAB_API_KEY }}
           # Never empty: without a domain the E2B SDK would send the key to E2B's own service.
           E2B_DOMAIN: ${{ inputs.domain || 'us-west.boxfab.dev' }}
-          LIVE_MAX_CONCURRENT: "5"
+          LIVE_MAX_CONCURRENT: "4"
         run: |
           [ -n "$E2B_API_KEY" ] || { echo "BOXFAB_API_KEY is not set in the live environment"; exit 1; }
           [ -n "$E2B_DOMAIN" ] || { echo "E2B_DOMAIN must be set"; exit 1; }
@@ -87,6 +88,7 @@ jobs:
   # The desktop package's live tests against the `desktop` template (desktop/tests/test_controls.py).
   live-desktop:
     needs: live-e2b
+    if: ${{ !cancelled() }}  # run even when an earlier job failed
     runs-on: ubuntu-latest
     environment: live
     timeout-minutes: 20
@@ -112,6 +114,7 @@ jobs:
   # The code interpreter package's live tests against the `code-interpreter-v1` template.
   live-code-interpreter:
     needs: live-desktop
+    if: ${{ !cancelled() }}  # run even when an earlier job failed
     runs-on: ubuntu-latest
     environment: live
     timeout-minutes: 20
@@ -132,4 +135,4 @@ jobs:
           [ -n "$BOXFAB_API_KEY" ] || { echo "BOXFAB_API_KEY is not set in the live environment"; exit 1; }
           [ -n "$BOXFAB_DOMAIN" ] || unset BOXFAB_DOMAIN
           uv sync --locked
-          uv run pytest tests -p no:cacheprovider -n 4
+          uv run pytest tests -p no:cacheprovider -n 2
